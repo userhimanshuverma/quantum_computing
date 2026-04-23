@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 4 — Bloch Sphere Explorer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f0f1a; color: #e0e0f0;
+      display: flex; align-items: center; justify-content: center;
+      min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 700px; width: 100%; }
+    h1 { color: #a78bfa; font-size: 1.8rem; margin-bottom: 6px; }
+    .subtitle { color: #9ca3af; margin-bottom: 24px; font-size: 0.95rem; }
+    .layout { display: flex; gap: 24px; flex-wrap: wrap; }
+    canvas { border-radius: 12px; background: #1a1a2e; border: 1px solid #3b3b5c; }
+    .controls { flex: 1; min-width: 220px; }
+    .control-group { margin-bottom: 20px; }
+    label { display: block; font-size: 0.88rem; color: #9ca3af; margin-bottom: 6px; }
+    label span { color: #a78bfa; font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: #a78bfa; }
+    .state-box {
+      background: #1a1a2e; border: 1px solid #3b3b5c; border-radius: 8px;
+      padding: 12px; margin-bottom: 16px; font-family: monospace; font-size: 0.9rem;
+    }
+    .state-box div { margin-bottom: 4px; color: #c4b5fd; }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .presets button {
+      background: #2d2d4e; color: #c4b5fd; border: 1px solid #4b4b7c;
+      border-radius: 6px; padding: 6px 10px; font-size: 0.8rem; cursor: pointer;
+    }
+    .presets button:hover { background: #3d3d6e; }
+    .insight {
+      background: #1e1b4b; border-left: 3px solid #7c3aed;
+      border-radius: 0 8px 8px 0; padding: 12px 14px;
+      font-size: 0.85rem; color: #c4b5fd; line-height: 1.6; margin-top: 16px;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>Bloch Sphere Explorer</h1>
+  <p class="subtitle">Adjust θ and φ to move the qubit state around the sphere.</p>
+
+  <div class="layout">
+    <canvas id="blochCanvas" width="300" height="300"></canvas>
+
+    <div class="controls">
+      <div class="state-box">
+        <div id="stateEq">|ψ⟩ = 1.000|0⟩ + 0.000|1⟩</div>
+        <div id="probLine">P(0) = 100%  P(1) = 0%</div>
+        <div id="blochLine">Bloch: (0.000, 0.000, 1.000)</div>
+      </div>
+
+      <div class="control-group">
+        <label>θ (polar angle): <span id="thetaVal">0°</span></label>
+        <input type="range" id="theta" min="0" max="180" value="0" step="1" />
+      </div>
+      <div class="control-group">
+        <label>φ (azimuthal angle): <span id="phiVal">0°</span></label>
+        <input type="range" id="phi" min="0" max="360" value="0" step="1" />
+      </div>
+
+      <div class="presets">
+        <button onclick="setAngles(0,0)">|0⟩</button>
+        <button onclick="setAngles(180,0)">|1⟩</button>
+        <button onclick="setAngles(90,0)">|+⟩</button>
+        <button onclick="setAngles(90,180)">|−⟩</button>
+        <button onclick="setAngles(90,90)">|i⟩</button>
+        <button onclick="setAngles(90,270)">|−i⟩</button>
+      </div>
+
+      <div class="insight">
+        <strong>Remember:</strong> Every point on the sphere's surface is a valid qubit state.
+        The north pole is |0⟩, south pole is |1⟩. States on the equator are in equal superposition.
+        The angle φ controls the phase — invisible to measurement but crucial for interference.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('blochCanvas');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const cx = W/2, cy = H/2, R = 110;
+
+let thetaDeg = 0, phiDeg = 0;
+
+// Isometric-style 3D projection
+function project(x3, y3, z3) {
+  // Simple oblique projection
+  const px = cx + x3 * R - y3 * R * 0.4;
+  const py = cy - z3 * R + y3 * R * 0.3;
+  return [px, py];
+}
+
+function drawSphere() {
+  ctx.clearRect(0, 0, W, H);
+
+  // Background
+  ctx.fillStyle = '#1a1a2e';
+  ctx.fillRect(0, 0, W, H);
+
+  // Draw sphere outline
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.strokeStyle = '#3b3b5c';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Draw equator (ellipse)
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, R, R * 0.3, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = '#3b3b5c';
+  ctx.setLineDash([4, 4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Draw vertical circle
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, R * 0.3, R, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = '#2d2d4e';
+  ctx.stroke();
+
+  // Draw axes
+  const axes = [
+    { end: [1,0,0], label: 'X', color: '#ef4444' },
+    { end: [0,1,0], label: 'Y', color: '#22c55e' },
+    { end: [0,0,1], label: 'Z', color: '#3b82f6' },
+  ];
+  for (const { end, label, color } of axes) {
+    const [x1, y1] = project(0, 0, 0);
+    const [x2, y2] = project(...end);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.font = '12px monospace';
+    ctx.fillText(label, x2 + 4, y2 + 4);
+  }
+
+  // Pole labels
+  const [nx, ny] = project(0, 0, 1.15);
+  const [sx, sy] = project(0, 0, -1.15);
+  ctx.fillStyle = '#c4b5fd';
+  ctx.font = '13px monospace';
+  ctx.fillText('|0⟩', nx - 12, ny);
+  ctx.fillText('|1⟩', sx - 12, sy);
+
+  // Compute state vector from angles
+  const theta = thetaDeg * Math.PI / 180;
+  const phi = phiDeg * Math.PI / 180;
+  const bx = Math.sin(theta) * Math.cos(phi);
+  const by = Math.sin(theta) * Math.sin(phi);
+  const bz = Math.cos(theta);
+
+  // Draw state vector
+  const [ox, oy] = project(0, 0, 0);
+  const [vx, vy] = project(bx, by, bz);
+  ctx.beginPath();
+  ctx.moveTo(ox, oy);
+  ctx.lineTo(vx, vy);
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Arrowhead
+  const angle = Math.atan2(vy - oy, vx - ox);
+  ctx.beginPath();
+  ctx.moveTo(vx, vy);
+  ctx.lineTo(vx - 12*Math.cos(angle-0.4), vy - 12*Math.sin(angle-0.4));
+  ctx.lineTo(vx - 12*Math.cos(angle+0.4), vy - 12*Math.sin(angle+0.4));
+  ctx.closePath();
+  ctx.fillStyle = '#fbbf24';
+  ctx.fill();
+
+  // State dot
+  ctx.beginPath();
+  ctx.arc(vx, vy, 5, 0, Math.PI*2);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fill();
+
+  // Update info
+  const alpha = Math.cos(theta/2);
+  const betaMag = Math.sin(theta/2);
+  const p0 = alpha * alpha;
+  const p1 = betaMag * betaMag;
+
+  document.getElementById('stateEq').textContent =
+    `|ψ⟩ = ${alpha.toFixed(3)}|0⟩ + e^(i${phiDeg}°)·${betaMag.toFixed(3)}|1⟩`;
+  document.getElementById('probLine').textContent =
+    `P(0) = ${(p0*100).toFixed(1)}%   P(1) = ${(p1*100).toFixed(1)}%`;
+  document.getElementById('blochLine').textContent =
+    `Bloch: (${bx.toFixed(3)}, ${by.toFixed(3)}, ${bz.toFixed(3)})`;
+}
+
+function setAngles(t, p) {
+  thetaDeg = t; phiDeg = p;
+  document.getElementById('theta').value = t;
+  document.getElementById('phi').value = p;
+  document.getElementById('thetaVal').textContent = t + '°';
+  document.getElementById('phiVal').textContent = p + '°';
+  drawSphere();
+}
+
+document.getElementById('theta').addEventListener('input', e => {
+  thetaDeg = parseInt(e.target.value);
+  document.getElementById('thetaVal').textContent = thetaDeg + '°';
+  drawSphere();
+});
+
+document.getElementById('phi').addEventListener('input', e => {
+  phiDeg = parseInt(e.target.value);
+  document.getElementById('phiVal').textContent = phiDeg + '°';
+  drawSphere();
+});
+
+drawSphere();
+</script>
+</body>
+</html>

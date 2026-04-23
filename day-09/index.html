@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 9 — Circuit Builder</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f0f1a; color: #e0e0f0; min-height: 100vh; padding: 20px; }
+    .container { max-width: 800px; margin: 0 auto; }
+    h1 { color: #a78bfa; font-size: 1.8rem; margin-bottom: 6px; }
+    .subtitle { color: #9ca3af; margin-bottom: 24px; }
+    .layout { display: flex; gap: 20px; flex-wrap: wrap; }
+    .panel { background: #1a1a2e; border: 1px solid #3b3b5c; border-radius: 12px; padding: 16px; }
+    .gate-palette { flex: 0 0 140px; }
+    .gate-palette h3 { color: #9ca3af; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+    .gate-btn { display: block; width: 100%; background: #2d2d4e; color: #c4b5fd; border: 1px solid #4b4b7c; border-radius: 6px; padding: 8px; font-size: 0.9rem; cursor: pointer; margin-bottom: 6px; text-align: center; transition: background 0.15s; }
+    .gate-btn:hover, .gate-btn.selected { background: #7c3aed; border-color: #a78bfa; color: white; }
+    .circuit-area { flex: 1; min-width: 300px; }
+    .circuit-area h3 { color: #9ca3af; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+    .circuit-grid { display: grid; grid-template-columns: 60px repeat(6, 1fr); gap: 4px; margin-bottom: 16px; }
+    .qubit-label { display: flex; align-items: center; font-family: monospace; color: #c4b5fd; font-size: 0.9rem; }
+    .cell { height: 44px; background: #0f0f1a; border: 1px solid #2d2d4e; border-radius: 6px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 0.85rem; font-weight: bold; transition: background 0.15s; position: relative; }
+    .cell:hover { border-color: #7c3aed; }
+    .cell.has-gate { background: #2d2d4e; }
+    .cell .gate-label { color: #a78bfa; font-family: monospace; }
+    .cell .remove-btn { position: absolute; top: 2px; right: 4px; font-size: 0.65rem; color: #6b7280; cursor: pointer; }
+    .cell .remove-btn:hover { color: #ef4444; }
+    .wire-line { position: absolute; top: 50%; left: 0; right: 0; height: 1px; background: #3b3b5c; z-index: 0; pointer-events: none; }
+    .run-btn { background: linear-gradient(135deg, #7c3aed, #4f46e5); color: white; border: none; border-radius: 8px; padding: 10px 24px; font-size: 1rem; cursor: pointer; margin-bottom: 16px; }
+    .run-btn:hover { opacity: 0.9; }
+    .clear-btn { background: transparent; color: #6b7280; border: 1px solid #3b3b5c; border-radius: 8px; padding: 10px 16px; font-size: 0.9rem; cursor: pointer; margin-left: 8px; }
+    .results { background: #0f0f1a; border-radius: 8px; padding: 14px; }
+    .results h3 { color: #9ca3af; font-size: 0.85rem; margin-bottom: 10px; }
+    .result-bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 0.88rem; }
+    .result-bar-track { flex: 1; height: 22px; background: #1a1a2e; border-radius: 4px; overflow: hidden; }
+    .result-bar { height: 100%; border-radius: 4px; transition: width 0.4s; }
+    .state-info { font-family: monospace; color: #c4b5fd; font-size: 0.85rem; margin-bottom: 10px; }
+    .insight { background: #1e1b4b; border-left: 3px solid #7c3aed; border-radius: 0 8px 8px 0; padding: 12px 14px; font-size: 0.85rem; color: #c4b5fd; line-height: 1.6; margin-top: 16px; }
+    .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .preset-btn { background: #1a1a2e; color: #9ca3af; border: 1px solid #3b3b5c; border-radius: 6px; padding: 5px 10px; font-size: 0.8rem; cursor: pointer; }
+    .preset-btn:hover { color: #c4b5fd; border-color: #7c3aed; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>Quantum Circuit Builder</h1>
+  <p class="subtitle">Click a gate, then click a cell to place it. Run to simulate.</p>
+
+  <div class="presets">
+    <button class="preset-btn" onclick="loadPreset('bell')">Bell State</button>
+    <button class="preset-btn" onclick="loadPreset('superposition')">Superposition</button>
+    <button class="preset-btn" onclick="loadPreset('ghz')">GHZ State</button>
+    <button class="preset-btn" onclick="loadPreset('hh')">H then H (identity)</button>
+  </div>
+
+  <div class="layout">
+    <div class="panel gate-palette">
+      <h3>Gates</h3>
+      <button class="gate-btn selected" id="gateH" onclick="selectGate('H')">H</button>
+      <button class="gate-btn" id="gateX" onclick="selectGate('X')">X</button>
+      <button class="gate-btn" id="gateZ" onclick="selectGate('Z')">Z</button>
+      <button class="gate-btn" id="gateS" onclick="selectGate('S')">S</button>
+      <button class="gate-btn" id="gateCX" onclick="selectGate('CX')">CNOT ●⊕</button>
+      <button class="gate-btn" id="gateDEL" onclick="selectGate('DEL')">🗑 Delete</button>
+    </div>
+
+    <div class="panel circuit-area">
+      <h3>Circuit (2 qubits × 6 steps)</h3>
+      <div class="circuit-grid" id="circuitGrid"></div>
+      <button class="run-btn" onclick="runCircuit()">▶ Run (1000 shots)</button>
+      <button class="clear-btn" onclick="clearCircuit()">Clear</button>
+      <div class="results" id="results">
+        <h3>Results</h3>
+        <div id="resultContent" style="color:#6b7280;font-size:0.88rem">Run the circuit to see results.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="insight">
+    <strong>Tip:</strong> CNOT places a control (●) on the clicked qubit and target (⊕) on the other.
+    Try the Bell State preset to see entanglement in action.
+  </div>
+</div>
+
+<script>
+const N_QUBITS = 2, N_STEPS = 6;
+let selectedGate = 'H';
+// circuit[qubit][step] = gate name or null
+let circuit = Array.from({length: N_QUBITS}, () => Array(N_STEPS).fill(null));
+
+const gateColors = { H:'#7c3aed', X:'#db2777', Z:'#2563eb', S:'#d97706', CX:'#16a34a', CX_T:'#16a34a' };
+
+function selectGate(g) {
+  selectedGate = g;
+  document.querySelectorAll('.gate-btn').forEach(b => b.classList.remove('selected'));
+  document.getElementById('gate' + g)?.classList.add('selected');
+}
+
+function buildGrid() {
+  const grid = document.getElementById('circuitGrid');
+  grid.innerHTML = '';
+  // Header row
+  grid.appendChild(Object.assign(document.createElement('div'), {style:''}));
+  for (let s = 0; s < N_STEPS; s++) {
+    const h = document.createElement('div');
+    h.style.cssText = 'text-align:center;font-size:0.75rem;color:#6b7280;padding:4px 0';
+    h.textContent = `t${s+1}`;
+    grid.appendChild(h);
+  }
+  // Qubit rows
+  for (let q = 0; q < N_QUBITS; q++) {
+    const lbl = document.createElement('div');
+    lbl.className = 'qubit-label';
+    lbl.textContent = `q${q}:`;
+    grid.appendChild(lbl);
+    for (let s = 0; s < N_STEPS; s++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell' + (circuit[q][s] ? ' has-gate' : '');
+      cell.dataset.q = q; cell.dataset.s = s;
+      // Wire line
+      const wire = document.createElement('div');
+      wire.className = 'wire-line';
+      cell.appendChild(wire);
+      if (circuit[q][s]) {
+        const lbl = document.createElement('span');
+        lbl.className = 'gate-label';
+        lbl.textContent = circuit[q][s];
+        lbl.style.color = gateColors[circuit[q][s]] || '#a78bfa';
+        lbl.style.position = 'relative';
+        cell.appendChild(lbl);
+      }
+      cell.addEventListener('click', () => placeGate(q, s));
+      grid.appendChild(cell);
+    }
+  }
+}
+
+function placeGate(q, s) {
+  if (selectedGate === 'DEL') {
+    circuit[q][s] = null;
+    // Also clear CNOT partner
+    for (let qq = 0; qq < N_QUBITS; qq++) {
+      if (qq !== q && circuit[qq][s] === 'CX_T') circuit[qq][s] = null;
+      if (qq !== q && circuit[qq][s] === 'CX') circuit[qq][s] = null;
+    }
+  } else if (selectedGate === 'CX') {
+    // Place control on clicked qubit, target on other
+    const target = q === 0 ? 1 : 0;
+    circuit[q][s] = 'CX';
+    circuit[target][s] = 'CX_T';
+  } else {
+    circuit[q][s] = selectedGate;
+  }
+  buildGrid();
+}
+
+function clearCircuit() {
+  circuit = Array.from({length: N_QUBITS}, () => Array(N_STEPS).fill(null));
+  buildGrid();
+  document.getElementById('resultContent').innerHTML = '<span style="color:#6b7280">Run the circuit to see results.</span>';
+}
+
+function loadPreset(name) {
+  clearCircuit();
+  if (name === 'bell') { circuit[0][0]='H'; circuit[0][1]='CX'; circuit[1][1]='CX_T'; }
+  else if (name === 'superposition') { circuit[0][0]='H'; circuit[1][0]='H'; }
+  else if (name === 'ghz') { circuit[0][0]='H'; circuit[0][1]='CX'; circuit[1][1]='CX_T'; }
+  else if (name === 'hh') { circuit[0][0]='H'; circuit[0][1]='H'; }
+  buildGrid();
+}
+
+function runCircuit() {
+  // Simple statevector simulation
+  const dim = 2 ** N_QUBITS;
+  let state = new Array(dim).fill(0).map((_, i) => ({ re: i === 0 ? 1 : 0, im: 0 }));
+
+  for (let s = 0; s < N_STEPS; s++) {
+    const gates = circuit.map(row => row[s]);
+    // Apply single-qubit gates
+    for (let q = 0; q < N_QUBITS; q++) {
+      const g = gates[q];
+      if (g === 'H') state = applyH(state, q, N_QUBITS);
+      else if (g === 'X') state = applyX(state, q, N_QUBITS);
+      else if (g === 'Z') state = applyZ(state, q, N_QUBITS);
+      else if (g === 'S') state = applyS(state, q, N_QUBITS);
+    }
+    // Apply CNOT
+    const ctrlQ = gates.indexOf('CX');
+    const targQ = gates.indexOf('CX_T');
+    if (ctrlQ >= 0 && targQ >= 0) state = applyCNOT(state, ctrlQ, targQ, N_QUBITS);
+  }
+
+  // Sample 1000 shots
+  const probs = state.map(c => c.re*c.re + c.im*c.im);
+  const counts = {};
+  for (let i = 0; i < 1000; i++) {
+    let r = Math.random(), cum = 0, outcome = 0;
+    for (let j = 0; j < dim; j++) { cum += probs[j]; if (r < cum) { outcome = j; break; } }
+    const key = outcome.toString(2).padStart(N_QUBITS, '0');
+    counts[key] = (counts[key] || 0) + 1;
+  }
+
+  showResults(counts, probs);
+}
+
+function showResults(counts, probs) {
+  const colors = ['#7c3aed','#db2777','#2563eb','#d97706'];
+  let html = '';
+  const sorted = Object.entries(counts).sort((a,b) => b[1]-a[1]);
+  for (const [state, count] of sorted) {
+    const pct = (count/10).toFixed(1);
+    const idx = parseInt(state, 2);
+    html += `<div class="result-bar-row">
+      <span style="font-family:monospace;width:40px">|${state}⟩</span>
+      <div class="result-bar-track">
+        <div class="result-bar" style="width:${pct}%;background:${colors[idx%colors.length]}"></div>
+      </div>
+      <span style="width:60px;text-align:right">${count} (${pct}%)</span>
+    </div>`;
+  }
+  document.getElementById('resultContent').innerHTML = html || '<span style="color:#6b7280">No gates placed.</span>';
+}
+
+// Gate implementations on statevector
+function applyH(state, q, n) {
+  const s = 1/Math.sqrt(2);
+  return applyGate1(state, q, n, (a,b) => [
+    {re:(a.re+b.re)*s, im:(a.im+b.im)*s},
+    {re:(a.re-b.re)*s, im:(a.im-b.im)*s}
+  ]);
+}
+function applyX(state, q, n) {
+  return applyGate1(state, q, n, (a,b) => [b, a]);
+}
+function applyZ(state, q, n) {
+  return applyGate1(state, q, n, (a,b) => [a, {re:-b.re, im:-b.im}]);
+}
+function applyS(state, q, n) {
+  return applyGate1(state, q, n, (a,b) => [a, {re:-b.im, im:b.re}]);
+}
+
+function applyGate1(state, q, n, fn) {
+  const newState = state.slice();
+  const step = 1 << (n - 1 - q);
+  for (let i = 0; i < state.length; i++) {
+    if (i & step) continue;
+    const j = i | step;
+    const [na, nb] = fn(state[i], state[j]);
+    newState[i] = na; newState[j] = nb;
+  }
+  return newState;
+}
+
+function applyCNOT(state, ctrl, targ, n) {
+  const newState = state.slice();
+  const ctrlBit = 1 << (n - 1 - ctrl);
+  const targBit = 1 << (n - 1 - targ);
+  for (let i = 0; i < state.length; i++) {
+    if (!(i & ctrlBit)) continue;
+    const j = i ^ targBit;
+    if (i < j) { newState[i] = state[j]; newState[j] = state[i]; }
+  }
+  return newState;
+}
+
+buildGrid();
+</script>
+</body>
+</html>

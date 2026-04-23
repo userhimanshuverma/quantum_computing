@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 3 — Superposition Simulator</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>Superposition Simulator</h1>
+    <p class="subtitle">Drag the slider to set the qubit's superposition. Then measure it.</p>
+
+    <div class="qubit-display">
+      <div class="state-label">Qubit State</div>
+      <div class="state-equation" id="stateEquation">|ψ⟩ = 1.000|0⟩ + 0.000|1⟩</div>
+    </div>
+
+    <div class="slider-section">
+      <label for="alphaSlider">Probability of measuring |0⟩: <span id="prob0Label">100%</span></label>
+      <input type="range" id="alphaSlider" min="0" max="100" value="100" step="1" />
+      <label>Probability of measuring |1⟩: <span id="prob1Label">0%</span></label>
+    </div>
+
+    <div class="probability-bars">
+      <div class="bar-group">
+        <div class="bar-label">|0⟩</div>
+        <div class="bar-track">
+          <div class="bar bar-0" id="bar0"></div>
+        </div>
+        <div class="bar-pct" id="pct0">100%</div>
+      </div>
+      <div class="bar-group">
+        <div class="bar-label">|1⟩</div>
+        <div class="bar-track">
+          <div class="bar bar-1" id="bar1"></div>
+        </div>
+        <div class="bar-pct" id="pct1">0%</div>
+      </div>
+    </div>
+
+    <div class="presets">
+      <button onclick="setPreset(100)">|0⟩ (100% zero)</button>
+      <button onclick="setPreset(50)">|+⟩ (Equal superposition)</button>
+      <button onclick="setPreset(0)">|1⟩ (100% one)</button>
+      <button onclick="setPreset(75)">75% |0⟩</button>
+    </div>
+
+    <div class="measure-section">
+      <button class="measure-btn" id="measureBtn" onclick="measure()">Measure Qubit</button>
+      <div class="measure-result" id="measureResult"></div>
+    </div>
+
+    <div class="stats-section">
+      <h3>Measurement History (<span id="totalShots">0</span> shots)</h3>
+      <div class="stats-bars">
+        <div class="stat-row">
+          <span>|0⟩ outcomes:</span>
+          <div class="stat-track">
+            <div class="stat-bar stat-bar-0" id="statBar0"></div>
+          </div>
+          <span id="statCount0">0</span>
+        </div>
+        <div class="stat-row">
+          <span>|1⟩ outcomes:</span>
+          <div class="stat-track">
+            <div class="stat-bar stat-bar-1" id="statBar1"></div>
+          </div>
+          <span id="statCount1">0</span>
+        </div>
+      </div>
+      <button class="reset-btn" onclick="resetStats()">Reset History</button>
+    </div>
+
+    <div class="insight-box">
+      <strong>Key Insight:</strong> No matter how many times you measure, the statistics converge
+      to the probabilities set by the amplitudes. Each individual measurement is random —
+      but the pattern is determined by the quantum state.
+    </div>
+  </div>
+  <script src="script.js"></script>
+</body>
+</html>

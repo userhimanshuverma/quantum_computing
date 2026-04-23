@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 14 — Grover's Algorithm Visualizer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f0f1a; color: #e0e0f0; min-height: 100vh; padding: 20px; }
+    .container { max-width: 800px; margin: 0 auto; }
+    h1 { color: #a78bfa; font-size: 1.8rem; margin-bottom: 6px; }
+    .subtitle { color: #9ca3af; margin-bottom: 24px; }
+    .controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+    .controls label { color: #9ca3af; font-size: 0.9rem; }
+    select, input[type="number"] { background: #2d2d4e; color: #e0e0f0; border: 1px solid #4b4b7c; border-radius: 6px; padding: 6px 10px; font-size: 0.9rem; }
+    .btn { background: linear-gradient(135deg, #7c3aed, #4f46e5); color: white; border: none; border-radius: 8px; padding: 8px 18px; font-size: 0.9rem; cursor: pointer; }
+    .btn:hover { opacity: 0.9; }
+    .btn-secondary { background: #2d2d4e; color: #c4b5fd; border: 1px solid #4b4b7c; }
+    .info-row { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+    .info-box { background: #1a1a2e; border: 1px solid #3b3b5c; border-radius: 8px; padding: 12px 16px; flex: 1; min-width: 140px; }
+    .info-box .label { font-size: 0.75rem; color: #6b7280; text-transform: uppercase; letter-spacing: 1px; }
+    .info-box .value { font-size: 1.3rem; color: #a78bfa; font-weight: 600; margin-top: 4px; }
+    .amplitude-chart { background: #1a1a2e; border: 1px solid #3b3b5c; border-radius: 12px; padding: 16px; margin-bottom: 20px; }
+    .amplitude-chart h3 { color: #9ca3af; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 14px; }
+    .bars-container { display: flex; align-items: flex-end; gap: 3px; height: 160px; }
+    .amp-bar { flex: 1; border-radius: 4px 4px 0 0; transition: height 0.4s ease, background 0.3s; min-width: 8px; position: relative; }
+    .amp-bar.target { box-shadow: 0 0 8px rgba(251, 191, 36, 0.6); }
+    .iteration-track { background: #1a1a2e; border: 1px solid #3b3b5c; border-radius: 12px; padding: 16px; margin-bottom: 20px; }
+    .iteration-track h3 { color: #9ca3af; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+    canvas { width: 100%; height: 120px; }
+    .insight { background: #1e1b4b; border-left: 3px solid #7c3aed; border-radius: 0 8px 8px 0; padding: 14px 16px; font-size: 0.88rem; color: #c4b5fd; line-height: 1.6; }
+    .step-desc { background: #0f0f1a; border-radius: 8px; padding: 12px; margin-bottom: 16px; font-size: 0.9rem; color: #c4b5fd; min-height: 48px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>Grover's Algorithm Visualizer</h1>
+  <p class="subtitle">Watch amplitude amplification in action. The target state grows with each iteration.</p>
+
+  <div class="controls">
+    <label>Database size (N):
+      <select id="nSelect" onchange="init()">
+        <option value="4">N=4 (2 qubits)</option>
+        <option value="8" selected>N=8 (3 qubits)</option>
+        <option value="16">N=16 (4 qubits)</option>
+      </select>
+    </label>
+    <label>Target item:
+      <input type="number" id="targetInput" value="5" min="0" max="7" style="width:70px" onchange="init()" />
+    </label>
+    <button class="btn" onclick="stepForward()">▶ Next Iteration</button>
+    <button class="btn btn-secondary" onclick="autoRun()">⏩ Auto Run</button>
+    <button class="btn btn-secondary" onclick="init()">↺ Reset</button>
+  </div>
+
+  <div class="info-row">
+    <div class="info-box"><div class="label">Iteration</div><div class="value" id="iterVal">0</div></div>
+    <div class="info-box"><div class="label">Optimal Iters</div><div class="value" id="optimalVal">-</div></div>
+    <div class="info-box"><div class="label">P(target)</div><div class="value" id="probVal">-</div></div>
+    <div class="info-box"><div class="label">Classical avg</div><div class="value" id="classicalVal">-</div></div>
+  </div>
+
+  <div class="step-desc" id="stepDesc">Press "Next Iteration" to start Grover's algorithm.</div>
+
+  <div class="amplitude-chart">
+    <h3>Amplitude Distribution</h3>
+    <div class="bars-container" id="barsContainer"></div>
+  </div>
+
+  <div class="iteration-track">
+    <h3>P(target) Over Iterations</h3>
+    <canvas id="trackCanvas"></canvas>
+  </div>
+
+  <div class="insight">
+    <strong>What's happening:</strong> Each iteration applies the oracle (phase-flips the target) then the diffusion operator (reflects about the mean). The target amplitude grows while others shrink. After ~π√N/4 iterations, the target has near-100% probability.
+  </div>
+</div>
+
+<script>
+let N, target, amplitudes, iteration, optimalIters, probHistory;
+let autoTimer = null;
+
+function init() {
+  N = parseInt(document.getElementById('nSelect').value);
+  target = parseInt(document.getElementById('targetInput').value);
+  target = Math.min(target, N - 1);
+  document.getElementById('targetInput').max = N - 1;
+  document.getElementById('targetInput').value = target;
+  
+  optimalIters = Math.max(1, Math.round(Math.PI / 4 * Math.sqrt(N)));
+  iteration = 0;
+  probHistory = [];
+  
+  // Initialize equal superposition
+  amplitudes = new Array(N).fill(1 / Math.sqrt(N));
+  
+  document.getElementById('optimalVal').textContent = optimalIters;
+  document.getElementById('classicalVal').textContent = Math.floor(N/2);
+  document.getElementById('iterVal').textContent = 0;
+  document.getElementById('probVal').textContent = (1/N*100).toFixed(1) + '%';
+  document.getElementById('stepDesc').textContent = `Initial state: equal superposition of all ${N} items. Each has probability ${(1/N*100).toFixed(1)}%.`;
+  
+  probHistory.push(amplitudes[target] ** 2);
+  renderBars();
+  renderTrack();
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+}
+
+function groverStep() {
+  // Oracle: flip sign of target amplitude
+  amplitudes[target] *= -1;
+  
+  // Diffusion: 2|s><s| - I  (inversion about mean)
+  const mean = amplitudes.reduce((a, b) => a + b, 0) / N;
+  for (let i = 0; i < N; i++) {
+    amplitudes[i] = 2 * mean - amplitudes[i];
+  }
+  
+  // Renormalize (floating point drift)
+  const norm = Math.sqrt(amplitudes.reduce((s, a) => s + a*a, 0));
+  for (let i = 0; i < N; i++) amplitudes[i] /= norm;
+}
+
+function stepForward() {
+  groverStep();
+  iteration++;
+  const prob = amplitudes[target] ** 2;
+  probHistory.push(prob);
+  
+  document.getElementById('iterVal').textContent = iteration;
+  document.getElementById('probVal').textContent = (prob * 100).toFixed(1) + '%';
+  
+  let desc = '';
+  if (iteration === optimalIters) {
+    desc = `✓ Optimal iteration reached! P(target) = ${(prob*100).toFixed(1)}%. Measuring now gives the target with high probability.`;
+  } else if (iteration < optimalIters) {
+    desc = `Iteration ${iteration}: Oracle flipped target phase, diffusion amplified it. P(target) = ${(prob*100).toFixed(1)}%.`;
+  } else {
+    desc = `⚠ Over-iterating! P(target) = ${(prob*100).toFixed(1)}%. The state is rotating past the target — probability decreasing.`;
+  }
+  document.getElementById('stepDesc').textContent = desc;
+  
+  renderBars();
+  renderTrack();
+}
+
+function autoRun() {
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; return; }
+  init();
+  autoTimer = setInterval(() => {
+    stepForward();
+    if (iteration >= optimalIters + 2) { clearInterval(autoTimer); autoTimer = null; }
+  }, 600);
+}
+
+function renderBars() {
+  const container = document.getElementById('barsContainer');
+  container.innerHTML = '';
+  const maxAmp = Math.max(...amplitudes.map(Math.abs));
+  
+  for (let i = 0; i < N; i++) {
+    const bar = document.createElement('div');
+    bar.className = 'amp-bar' + (i === target ? ' target' : '');
+    const heightPct = Math.abs(amplitudes[i]) / maxAmp * 100;
+    bar.style.height = heightPct + '%';
+    bar.style.background = i === target
+      ? `linear-gradient(to top, #fbbf24, #f59e0b)`
+      : amplitudes[i] >= 0
+        ? `linear-gradient(to top, #4f46e5, #7c3aed)`
+        : `linear-gradient(to top, #db2777, #f97316)`;
+    bar.title = `|${i.toString(2).padStart(Math.log2(N), '0')}⟩: amp=${amplitudes[i].toFixed(3)}, P=${(amplitudes[i]**2*100).toFixed(1)}%`;
+    container.appendChild(bar);
+  }
+}
+
+function renderTrack() {
+  const canvas = document.getElementById('trackCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.offsetWidth || 700, H = 120;
+  canvas.width = W; canvas.height = H;
+  
+  ctx.fillStyle = '#0f0f1a';
+  ctx.fillRect(0, 0, W, H);
+  
+  if (probHistory.length < 2) return;
+  
+  const maxIter = Math.max(optimalIters + 3, probHistory.length);
+  const xScale = W / maxIter;
+  
+  // Grid
+  ctx.strokeStyle = '#2d2d4e'; ctx.lineWidth = 1;
+  for (let y = 0; y <= 4; y++) {
+    const yPos = H - (y / 4) * (H - 20) - 10;
+    ctx.beginPath(); ctx.moveTo(0, yPos); ctx.lineTo(W, yPos); ctx.stroke();
+    ctx.fillStyle = '#6b7280'; ctx.font = '10px monospace';
+    ctx.fillText((y * 25) + '%', 2, yPos - 2);
+  }
+  
+  // Optimal line
+  ctx.strokeStyle = '#db2777'; ctx.lineWidth = 1; ctx.setLineDash([4,4]);
+  const optX = optimalIters * xScale;
+  ctx.beginPath(); ctx.moveTo(optX, 0); ctx.lineTo(optX, H); ctx.stroke();
+  ctx.setLineDash([]);
+  
+  // Probability curve
+  ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (let i = 0; i < probHistory.length; i++) {
+    const x = i * xScale;
+    const y = H - probHistory[i] * (H - 20) - 10;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  
+  // Dots
+  for (let i = 0; i < probHistory.length; i++) {
+    const x = i * xScale;
+    const y = H - probHistory[i] * (H - 20) - 10;
+    ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI*2);
+    ctx.fillStyle = '#fbbf24'; ctx.fill();
+  }
+}
+
+init();
+</script>
+</body>
+</html>

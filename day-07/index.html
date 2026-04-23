@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 7 — Entanglement Visualizer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f0f1a; color: #e0e0f0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .container { max-width: 680px; width: 100%; }
+    h1 { color: #a78bfa; font-size: 1.8rem; margin-bottom: 6px; }
+    .subtitle { color: #9ca3af; margin-bottom: 24px; }
+    .bell-selector { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; }
+    .bell-btn { background: #2d2d4e; color: #c4b5fd; border: 1px solid #4b4b7c; border-radius: 8px; padding: 8px 14px; font-size: 0.9rem; cursor: pointer; transition: background 0.15s; }
+    .bell-btn.active { background: #7c3aed; border-color: #a78bfa; color: white; }
+    .bell-btn:hover { background: #3d3d6e; }
+    .state-display { background: #1a1a2e; border: 1px solid #3b3b5c; border-radius: 10px; padding: 16px 20px; margin-bottom: 20px; font-family: monospace; font-size: 1rem; color: #c4b5fd; text-align: center; }
+    .qubits { display: flex; gap: 20px; justify-content: center; margin-bottom: 24px; }
+    .qubit-box { flex: 1; background: #1a1a2e; border: 1px solid #3b3b5c; border-radius: 12px; padding: 20px; text-align: center; }
+    .qubit-box h3 { color: #9ca3af; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+    .qubit-circle { width: 80px; height: 80px; border-radius: 50%; margin: 0 auto 12px; display: flex; align-items: center; justify-content: center; font-size: 1.6rem; font-weight: bold; transition: all 0.3s; }
+    .qubit-unknown { background: linear-gradient(135deg, #4f46e5, #db2777); color: white; }
+    .qubit-zero { background: #4f46e5; color: white; }
+    .qubit-one { background: #db2777; color: white; }
+    .qubit-label { font-size: 0.9rem; color: #9ca3af; }
+    .measure-btn { display: block; width: 100%; background: linear-gradient(135deg, #7c3aed, #4f46e5); color: white; border: none; border-radius: 10px; padding: 14px; font-size: 1.1rem; cursor: pointer; margin-bottom: 20px; transition: transform 0.1s; }
+    .measure-btn:hover { transform: translateY(-2px); }
+    .history { background: #1a1a2e; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .history h3 { color: #9ca3af; font-size: 0.9rem; margin-bottom: 12px; }
+    .hist-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 0.9rem; }
+    .hist-bar-track { flex: 1; height: 20px; background: #0f0f1a; border-radius: 4px; overflow: hidden; }
+    .hist-bar { height: 100%; border-radius: 4px; transition: width 0.3s; }
+    .insight { background: #1e1b4b; border-left: 3px solid #7c3aed; border-radius: 0 8px 8px 0; padding: 14px 16px; font-size: 0.88rem; color: #c4b5fd; line-height: 1.6; }
+    .entangled-link { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 8px; color: #fbbf24; font-size: 0.85rem; }
+    .link-line { flex: 1; height: 2px; background: linear-gradient(90deg, transparent, #fbbf24, transparent); }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>Entanglement Visualizer</h1>
+  <p class="subtitle">Select a Bell state, then measure to see the correlated outcomes.</p>
+
+  <div class="bell-selector">
+    <button class="bell-btn active" onclick="selectBell('phi+')" id="btn-phi+">|Φ+⟩</button>
+    <button class="bell-btn" onclick="selectBell('phi-')" id="btn-phi-">|Φ-⟩</button>
+    <button class="bell-btn" onclick="selectBell('psi+')" id="btn-psi+">|Ψ+⟩</button>
+    <button class="bell-btn" onclick="selectBell('psi-')" id="btn-psi-">|Ψ-⟩</button>
+  </div>
+
+  <div class="state-display" id="stateDisplay">|Φ+⟩ = (1/√2)(|00⟩ + |11⟩)</div>
+
+  <div class="qubits">
+    <div class="qubit-box">
+      <h3>Alice's Qubit</h3>
+      <div class="qubit-circle qubit-unknown" id="qubitA">?</div>
+      <div class="qubit-label" id="labelA">In superposition</div>
+    </div>
+    <div style="display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px">
+      <div class="entangled-link">
+        <div class="link-line"></div>
+        <span>⚛ entangled</span>
+        <div class="link-line"></div>
+      </div>
+    </div>
+    <div class="qubit-box">
+      <h3>Bob's Qubit</h3>
+      <div class="qubit-circle qubit-unknown" id="qubitB">?</div>
+      <div class="qubit-label" id="labelB">In superposition</div>
+    </div>
+  </div>
+
+  <button class="measure-btn" onclick="measure()">Measure Both Qubits</button>
+
+  <div class="history">
+    <h3>Measurement History (<span id="totalMeasures">0</span> measurements)</h3>
+    <div id="histRows"></div>
+  </div>
+
+  <div class="insight" id="insightBox">
+    <strong>Key Insight:</strong> For |Φ+⟩, Alice and Bob always get the same result.
+    The outcomes are random individually, but perfectly correlated.
+    This correlation cannot be explained by predetermined values — it's genuine quantum entanglement.
+  </div>
+</div>
+
+<script>
+const bellStates = {
+  'phi+': {
+    label: '|Φ+⟩ = (1/√2)(|00⟩ + |11⟩)',
+    outcomes: [['0','0'], ['1','1']],
+    insight: 'Alice and Bob always get the SAME result. Outcomes: |00⟩ or |11⟩ only.',
+  },
+  'phi-': {
+    label: '|Φ-⟩ = (1/√2)(|00⟩ - |11⟩)',
+    outcomes: [['0','0'], ['1','1']],
+    insight: 'Same measurement statistics as |Φ+⟩ in Z basis. The minus sign (phase) only matters for interference.',
+  },
+  'psi+': {
+    label: '|Ψ+⟩ = (1/√2)(|01⟩ + |10⟩)',
+    outcomes: [['0','1'], ['1','0']],
+    insight: 'Alice and Bob always get OPPOSITE results. Outcomes: |01⟩ or |10⟩ only.',
+  },
+  'psi-': {
+    label: '|Ψ-⟩ = (1/√2)(|01⟩ - |10⟩)',
+    outcomes: [['0','1'], ['1','0']],
+    insight: 'Same as |Ψ+⟩ in Z basis. Anti-correlated outcomes.',
+  },
+};
+
+let currentBell = 'phi+';
+let history = {};
+let totalMeasures = 0;
+
+function selectBell(bell) {
+  currentBell = bell;
+  document.querySelectorAll('.bell-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('btn-' + bell).classList.add('active');
+  document.getElementById('stateDisplay').textContent = bellStates[bell].label;
+  document.getElementById('insightBox').innerHTML =
+    `<strong>Key Insight:</strong> ${bellStates[bell].insight}`;
+  resetQubits();
+  history = {};
+  totalMeasures = 0;
+  document.getElementById('totalMeasures').textContent = 0;
+  document.getElementById('histRows').innerHTML = '';
+}
+
+function resetQubits() {
+  setQubit('A', '?', 'unknown', 'In superposition');
+  setQubit('B', '?', 'unknown', 'In superposition');
+}
+
+function setQubit(id, symbol, cls, label) {
+  const circle = document.getElementById('qubit' + id);
+  circle.textContent = symbol;
+  circle.className = 'qubit-circle qubit-' + cls;
+  document.getElementById('label' + id).textContent = label;
+}
+
+function measure() {
+  const state = bellStates[currentBell];
+  const pair = state.outcomes[Math.floor(Math.random() * state.outcomes.length)];
+  const [a, b] = pair;
+
+  setQubit('A', a, a === '0' ? 'zero' : 'one', a === '0' ? 'Measured |0⟩' : 'Measured |1⟩');
+  setQubit('B', b, b === '0' ? 'zero' : 'one', b === '0' ? 'Measured |0⟩' : 'Measured |1⟩');
+
+  const key = `|${a}${b}⟩`;
+  history[key] = (history[key] || 0) + 1;
+  totalMeasures++;
+  document.getElementById('totalMeasures').textContent = totalMeasures;
+  updateHistory();
+
+  setTimeout(resetQubits, 1200);
+}
+
+function updateHistory() {
+  const container = document.getElementById('histRows');
+  container.innerHTML = '';
+  const colors = { '|00⟩': '#4f46e5', '|01⟩': '#db2777', '|10⟩': '#f97316', '|11⟩': '#22c55e' };
+  for (const [key, count] of Object.entries(history)) {
+    const pct = (count / totalMeasures * 100).toFixed(1);
+    const row = document.createElement('div');
+    row.className = 'hist-row';
+    row.innerHTML = `
+      <span style="width:50px;font-family:monospace">${key}</span>
+      <div class="hist-bar-track">
+        <div class="hist-bar" style="width:${pct}%;background:${colors[key]||'#7c3aed'}"></div>
+      </div>
+      <span style="width:60px;text-align:right">${count} (${pct}%)</span>`;
+    container.appendChild(row);
+  }
+}
+</script>
+</body>
+</html>
